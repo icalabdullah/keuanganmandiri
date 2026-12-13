@@ -63,6 +63,15 @@
 
             <!-- Tombol Aksi Header -->
             <div class="flex items-center gap-2">
+                <!-- Tombol Sinkronisasi Google Spreadsheet -->
+                <button id="btnSyncSheet" type="button" title="Sinkronkan dengan Google Spreadsheet"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 transition-colors cursor-pointer">
+                    <svg id="syncIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                    </svg>
+                    <span class="hidden lg:inline">Sync Sheet</span>
+                </button>
+
                 <!-- Tombol Sedekah -->
                 <button id="btnSedekah" type="button" title="Lihat Nominal Sedekah (5% Pemasukan)"
                     class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 transition-colors cursor-pointer">
@@ -502,6 +511,7 @@
             // ==========================================
             // 1. KONFIGURASI & STATE APLIKASI
             // ==========================================
+            const GAS_URL = ''; // Masukkan URL Web App Google Apps Script Anda di sini
             const STORAGE_KEY = 'dompetku_transactions_v1';
             const THEME_KEY = 'dompetku_theme_v1';
             const SEDEKAH_KEY = 'dompetku_sedekah_v1';
@@ -576,6 +586,8 @@
                 btnExportCsv: document.getElementById('btnExportCsv'),
                 btnResetData: document.getElementById('btnResetData'),
                 btnThemeToggle: document.getElementById('btnThemeToggle'),
+                btnSyncSheet: document.getElementById('btnSyncSheet'),
+                syncIcon: document.getElementById('syncIcon'),
                 btnViewSavings: document.getElementById('btnViewSavings'),
                 btnSedekah: document.getElementById('btnSedekah'),
                 sedekahBadge: document.getElementById('sedekahBadge'),
@@ -734,25 +746,86 @@
             }
 
             // ==========================================
-            // 5. MODAL KONFIRMASI KUSTOM
+            // 4B. INTEGRASI GOOGLE APPS SCRIPT (SPREADSHEET)
             // ==========================================
-            function openConfirmModal(title, message, onConfirm) {
-                el.modalTitle.textContent = title;
-                el.modalMessage.textContent = message;
-                pendingConfirmAction = onConfirm;
-                el.confirmModal.classList.remove('hidden');
-                el.confirmModal.classList.add('flex');
+            function isGasConfigured() {
+                return typeof GAS_URL === 'string' && GAS_URL.trim().startsWith('https://script.google.com/');
             }
 
-            function closeConfirmModal() {
-                el.confirmModal.classList.add('hidden');
-                el.confirmModal.classList.remove('flex');
-                pendingConfirmAction = null;
+            function setSyncLoading(isLoading) {
+                if (!el.syncIcon) return;
+                if (isLoading) {
+                    el.syncIcon.classList.add('animate-spin');
+                } else {
+                    el.syncIcon.classList.remove('animate-spin');
+                }
             }
 
-            el.modalCancel.addEventListener('click', closeConfirmModal);
-            el.confirmModal.addEventListener('click', (e) => {
-                if (e.target === el.confirmModal) closeConfirmModal();
+            async function gasPost(payload) {
+                if (!isGasConfigured()) return;
+                setSyncLoading(true);
+                try {
+                    const response = await fetch(GAS_URL.trim(), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    if (result.status !== 'success') {
+                        throw new Error(result.message || 'Gagal sinkronisasi ke Spreadsheet.');
+                    }
+                } catch (err) {
+                    console.error('GAS POST Error:', err);
+                    showToast('Tersimpan lokal, namun gagal sinkron ke Spreadsheet.', 'error');
+                } finally {
+                    setSyncLoading(false);
+                }
+            }
+
+            async function syncFromSpreadsheet(showFeedback = false) {
+                if (!isGasConfigured()) {
+                    if (showFeedback) {
+                        showToast('Masukkan URL Google Apps Script pada variabel GAS_URL terlebih dahulu.', 'info');
+                    }
+                    return;
+                }
+
+                setSyncLoading(true);
+                try {
+                    const response = await fetch(GAS_URL.trim());
+                    const result = await response.json();
+
+                    if (result.status === 'success') {
+                        if (Array.isArray(result.transactions)) {
+                            transactions = result.transactions;
+                            saveTransactions();
+                        }
+                        if (result.sedekahState) {
+                            sedekahState = {
+                                paidIds: Array.isArray(result.sedekahState.paidIds) ? result.sedekahState.paidIds : [],
+                                totalPaid: Number(result.sedekahState.totalPaid) || 0
+                            };
+                            saveSedekahState();
+                        }
+                        renderAll();
+                        if (showFeedback) {
+                            showToast('Data berhasil disinkronkan dengan Google Spreadsheet!');
+                        }
+                    } else {
+                        throw new Error(result.message || 'Respons Spreadsheet tidak valid.');
+                    }
+                } catch (err) {
+                    console.error('GAS GET Error:', err);
+                    if (showFeedback) {
+                        showToast('Gagal mengambil data dari Spreadsheet.', 'error');
+                    }
+                } finally {
+                    setSyncLoading(false);
+                }
+            }
+
+            el.btnSyncSheet.addEventListener('click', () => {
+                syncFromSpreadsheet(true);
             });
             el.modalConfirm.addEventListener('click', () => {
                 if (typeof pendingConfirmAction === 'function') {
@@ -918,6 +991,7 @@
                         sedekahState.paidIds = Array.from(existingPaid);
                         sedekahState.totalPaid += pendingSedekah;
                         saveSedekahState();
+                        gasPost({ action: 'saveSedekah', sedekahState });
                         renderSedekahModal();
                         updateSedekahBadge();
                         showToast(`Sedekah sebesar ${formatRupiah(pendingSedekah)} berhasil direset!`);
@@ -993,6 +1067,7 @@
 
                 transactions.unshift(newTx);
                 saveTransactions();
+                gasPost({ action: 'add', data: newTx });
                 renderAll();
 
                 el.inputAmount.value = '';
@@ -1133,6 +1208,7 @@
                     () => {
                         transactions = transactions.filter(t => t.id !== txId);
                         saveTransactions();
+                        gasPost({ action: 'delete', id: txId });
                         renderAll();
                         showToast('Transaksi berhasil dihapus.', 'info');
                     }
@@ -1385,6 +1461,7 @@
                         sedekahState = { paidIds: [], totalPaid: 0 };
                         saveTransactions();
                         saveSedekahState();
+                        gasPost({ action: 'reset' });
                         renderAll();
                         showToast('Semua data transaksi berhasil direset.', 'info');
                     }
@@ -1412,6 +1489,7 @@
                 ];
 
                 saveTransactions();
+                gasPost({ action: 'syncAll', transactions, sedekahState });
                 renderAll();
                 showToast('Data contoh berhasil dimuat!');
             });
@@ -1445,6 +1523,7 @@
                 transactions = loadTransactions();
                 sedekahState = loadSedekahState();
                 renderAll();
+                syncFromSpreadsheet(false);
             }
 
             window.addEventListener('DOMContentLoaded', init);
