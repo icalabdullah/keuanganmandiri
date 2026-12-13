@@ -63,15 +63,6 @@
 
             <!-- Tombol Aksi Header -->
             <div class="flex items-center gap-2">
-                <!-- Tombol Sinkronisasi Google Spreadsheet -->
-                <button id="btnSyncSheet" type="button" title="Sinkronkan dengan Google Spreadsheet"
-                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 transition-colors cursor-pointer">
-                    <svg id="syncIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                    </svg>
-                    <span class="hidden lg:inline">Sync Sheet</span>
-                </button>
-
                 <!-- Tombol Sedekah -->
                 <button id="btnSedekah" type="button" title="Lihat Nominal Sedekah (5% Pemasukan)"
                     class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 transition-colors cursor-pointer">
@@ -586,8 +577,6 @@
                 btnExportCsv: document.getElementById('btnExportCsv'),
                 btnResetData: document.getElementById('btnResetData'),
                 btnThemeToggle: document.getElementById('btnThemeToggle'),
-                btnSyncSheet: document.getElementById('btnSyncSheet'),
-                syncIcon: document.getElementById('syncIcon'),
                 btnViewSavings: document.getElementById('btnViewSavings'),
                 btnSedekah: document.getElementById('btnSedekah'),
                 sedekahBadge: document.getElementById('sedekahBadge'),
@@ -623,17 +612,12 @@
             };
 
             // ==========================================
-            // 3. FUNGSI UTILITAS & FORMATTER
+            // 3. FUNGSI HELPER & UTILITAS
             // ==========================================
             function formatRupiah(amount) {
-                const isNegative = amount < 0;
-                const formatted = new Intl.NumberFormat('id-ID', {
-                    style: 'currency',
-                    currency: 'IDR',
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 0
-                }).format(Math.abs(amount));
-                return isNegative ? `-${formatted}` : formatted;
+                const num = Number(amount) || 0;
+                const prefix = num < 0 ? '-Rp ' : 'Rp ';
+                return prefix + Math.abs(Math.round(num)).toLocaleString('id-ID');
             }
 
             function getTodayISO() {
@@ -648,43 +632,46 @@
                 return getTodayISO().slice(0, 7);
             }
 
-            function formatMonthLabel(ym) {
-                if (!ym) return 'Semua Bulan';
-                const [year, month] = ym.split('-').map(Number);
-                const date = new Date(year, month - 1, 1);
-                return date.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+            function formatDateID(dateStr) {
+                if (!dateStr) return '-';
+                const parts = String(dateStr).split('-');
+                if (parts.length !== 3) return dateStr;
+                const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+                if (Number.isNaN(d.getTime())) return dateStr;
+                return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
             }
 
-            function formatDateID(isoDate) {
-                if (!isoDate) return '-';
-                const [year, month, day] = isoDate.split('-').map(Number);
-                const date = new Date(year, month - 1, day);
-                return date.toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric'
-                });
+            function formatMonthLabel(ymStr) {
+                if (!ymStr) return 'Semua Bulan';
+                const parts = String(ymStr).split('-');
+                if (parts.length !== 2) return ymStr;
+                const d = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+                if (Number.isNaN(d.getTime())) return ymStr;
+                return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
             }
 
             function escapeHTML(str) {
-                const div = document.createElement('div');
-                div.textContent = str || '';
-                return div.innerHTML;
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
             }
 
             function generateId() {
-                return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                return 'tx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
             }
 
             function showToast(message, type = 'success') {
                 const toast = document.createElement('div');
-                const colors = type === 'error'
+                const colorClass = type === 'error'
                     ? 'bg-rose-600 text-white'
                     : type === 'info'
                         ? 'bg-slate-800 dark:bg-slate-700 text-white'
                         : 'bg-emerald-600 text-white';
 
-                toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-300 opacity-0 translate-y-2`;
+                toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium ${colorClass} transition-all duration-300 opacity-0 translate-y-2`;
                 toast.textContent = message;
                 el.toastContainer.appendChild(toast);
 
@@ -695,7 +682,7 @@
                 setTimeout(() => {
                     toast.classList.add('opacity-0', 'translate-y-2');
                     setTimeout(() => toast.remove(), 300);
-                }, 2800);
+                }, 3000);
             }
 
             // ==========================================
@@ -707,8 +694,8 @@
                     if (!raw) return [];
                     const parsed = JSON.parse(raw);
                     return Array.isArray(parsed) ? parsed : [];
-                } catch (err) {
-                    console.error('Gagal memuat data dari LocalStorage:', err);
+                } catch (e) {
+                    console.error('Gagal membaca transaksi dari LocalStorage:', e);
                     return [];
                 }
             }
@@ -716,9 +703,8 @@
             function saveTransactions() {
                 try {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
-                } catch (err) {
-                    console.error('Gagal menyimpan data ke LocalStorage:', err);
-                    showToast('Gagal menyimpan data di browser.', 'error');
+                } catch (e) {
+                    console.error('Gagal menyimpan transaksi ke LocalStorage:', e);
                 }
             }
 
@@ -731,8 +717,8 @@
                         paidIds: Array.isArray(parsed.paidIds) ? parsed.paidIds : [],
                         totalPaid: Number(parsed.totalPaid) || 0
                     };
-                } catch (err) {
-                    console.error('Gagal memuat data sedekah dari LocalStorage:', err);
+                } catch (e) {
+                    console.error('Gagal membaca status sedekah dari LocalStorage:', e);
                     return { paidIds: [], totalPaid: 0 };
                 }
             }
@@ -740,30 +726,20 @@
             function saveSedekahState() {
                 try {
                     localStorage.setItem(SEDEKAH_KEY, JSON.stringify(sedekahState));
-                } catch (err) {
-                    console.error('Gagal menyimpan data sedekah ke LocalStorage:', err);
+                } catch (e) {
+                    console.error('Gagal menyimpan status sedekah ke LocalStorage:', e);
                 }
             }
 
             // ==========================================
-            // 4B. INTEGRASI GOOGLE APPS SCRIPT (SPREADSHEET)
+            // 4B. INTEGRASI GOOGLE APPS SCRIPT (OTOMATIS)
             // ==========================================
             function isGasConfigured() {
                 return typeof GAS_URL === 'string' && GAS_URL.trim().startsWith('https://script.google.com/');
             }
 
-            function setSyncLoading(isLoading) {
-                if (!el.syncIcon) return;
-                if (isLoading) {
-                    el.syncIcon.classList.add('animate-spin');
-                } else {
-                    el.syncIcon.classList.remove('animate-spin');
-                }
-            }
-
             async function gasPost(payload) {
                 if (!isGasConfigured()) return;
-                setSyncLoading(true);
                 try {
                     const response = await fetch(GAS_URL.trim(), {
                         method: 'POST',
@@ -777,20 +753,12 @@
                 } catch (err) {
                     console.error('GAS POST Error:', err);
                     showToast('Tersimpan lokal, namun gagal sinkron ke Spreadsheet.', 'error');
-                } finally {
-                    setSyncLoading(false);
                 }
             }
 
-            async function syncFromSpreadsheet(showFeedback = false) {
-                if (!isGasConfigured()) {
-                    if (showFeedback) {
-                        showToast('Masukkan URL Google Apps Script pada variabel GAS_URL terlebih dahulu.', 'info');
-                    }
-                    return;
-                }
+            async function syncFromSpreadsheet() {
+                if (!isGasConfigured()) return;
 
-                setSyncLoading(true);
                 try {
                     const response = await fetch(GAS_URL.trim());
                     const result = await response.json();
@@ -808,24 +776,34 @@
                             saveSedekahState();
                         }
                         renderAll();
-                        if (showFeedback) {
-                            showToast('Data berhasil disinkronkan dengan Google Spreadsheet!');
-                        }
                     } else {
                         throw new Error(result.message || 'Respons Spreadsheet tidak valid.');
                     }
                 } catch (err) {
                     console.error('GAS GET Error:', err);
-                    if (showFeedback) {
-                        showToast('Gagal mengambil data dari Spreadsheet.', 'error');
-                    }
-                } finally {
-                    setSyncLoading(false);
                 }
             }
 
-            el.btnSyncSheet.addEventListener('click', () => {
-                syncFromSpreadsheet(true);
+            // ==========================================
+            // 5. MODAL KONFIRMASI KUSTOM
+            // ==========================================
+            function openConfirmModal(title, message, onConfirm) {
+                el.modalTitle.textContent = title;
+                el.modalMessage.textContent = message;
+                pendingConfirmAction = onConfirm;
+                el.confirmModal.classList.remove('hidden');
+                el.confirmModal.classList.add('flex');
+            }
+
+            function closeConfirmModal() {
+                el.confirmModal.classList.add('hidden');
+                el.confirmModal.classList.remove('flex');
+                pendingConfirmAction = null;
+            }
+
+            el.modalCancel.addEventListener('click', closeConfirmModal);
+            el.confirmModal.addEventListener('click', (e) => {
+                if (e.target === el.confirmModal) closeConfirmModal();
             });
             el.modalConfirm.addEventListener('click', () => {
                 if (typeof pendingConfirmAction === 'function') {
@@ -1523,7 +1501,7 @@
                 transactions = loadTransactions();
                 sedekahState = loadSedekahState();
                 renderAll();
-                syncFromSpreadsheet(false);
+                syncFromSpreadsheet();
             }
 
             window.addEventListener('DOMContentLoaded', init);
