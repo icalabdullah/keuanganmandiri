@@ -748,11 +748,49 @@
             // ==========================================
             // 4. PENYIMPANAN LOCALSTORAGE
             // ==========================================
+            function normalizeDateString(raw) {
+                if (!raw) return getTodayISO();
+                const str = String(raw).trim();
+
+                // Format YYYY-MM-DD (termasuk ISO YYYY-MM-DDTHH:mm:ss)
+                const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+                if (isoMatch) {
+                    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+                }
+
+                // Format YYYY/MM/DD
+                const slashYmd = str.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+                if (slashYmd) {
+                    return `${slashYmd[1]}-${slashYmd[2].padStart(2, '0')}-${slashYmd[3].padStart(2, '0')}`;
+                }
+
+                // Format DD/MM/YYYY atau DD-MM-YYYY (umum di lokal Indonesia / Spreadsheet)
+                const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+                if (dmyMatch) {
+                    const p1 = Number(dmyMatch[1]);
+                    const p2 = Number(dmyMatch[2]);
+                    const day = p2 > 12 ? p2 : p1;
+                    const month = p2 > 12 ? p1 : p2;
+                    return `${dmyMatch[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                }
+
+                // Fallback untuk string tanggal standar JS (mis. "Mon Dec 14 2026 ...")
+                const parsed = new Date(str);
+                if (!Number.isNaN(parsed.getTime())) {
+                    const y = parsed.getFullYear();
+                    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+                    const d = String(parsed.getDate()).padStart(2, '0');
+                    return `${y}-${m}-${d}`;
+                }
+
+                return getTodayISO();
+            }
+
             function normalizeTransactions(list) {
                 if (!Array.isArray(list)) return [];
                 return list.map(tx => ({
                     id: String(tx && tx.id ? tx.id : generateId()),
-                    date: String(tx && tx.date ? tx.date : getTodayISO()).slice(0, 10),
+                    date: normalizeDateString(tx && tx.date),
                     type: tx && tx.type === 'income' ? 'income' : 'expense',
                     category: String(tx && tx.category ? tx.category : 'Lainnya'),
                     amount: Number(tx && tx.amount) || 0,
@@ -847,6 +885,7 @@
                             };
                             saveSedekahState();
                         }
+                        ensureVisibleMonthIfEmpty();
                         renderAll();
                     } else {
                         throw new Error(result.message || 'Respons Spreadsheet tidak valid.');
@@ -1607,6 +1646,23 @@
             // ==========================================
             // 10. INISIALISASI APLIKASI
             // ==========================================
+            function ensureVisibleMonthIfEmpty() {
+                if (transactions.length === 0) return;
+                const activeMonth = el.dashboardMonth.value;
+                if (!activeMonth) return;
+
+                const hasMatch = transactions.some(tx => tx.date && tx.date.startsWith(activeMonth));
+                if (!hasMatch) {
+                    const validMonths = transactions
+                        .map(tx => String(tx.date || '').slice(0, 7))
+                        .filter(ym => /^\d{4}-\d{2}$/.test(ym))
+                        .sort();
+                    const fallbackMonth = validMonths.length > 0 ? validMonths[validMonths.length - 1] : '';
+                    el.dashboardMonth.value = fallbackMonth;
+                    el.filterMonth.value = fallbackMonth;
+                }
+            }
+
             function renderAll() {
                 renderDashboard();
                 renderTransactionList();
@@ -1623,6 +1679,7 @@
                 populateCategories(getSelectedType());
                 transactions = loadTransactions();
                 sedekahState = loadSedekahState();
+                ensureVisibleMonthIfEmpty();
                 renderAll();
                 syncFromSpreadsheet();
             }
