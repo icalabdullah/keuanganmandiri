@@ -119,6 +119,42 @@
     <!-- Konten Utama -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
+        <!-- Pemilih Periode Bulan untuk Ringkasan Pemasukan & Pengeluaran -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Ringkasan Keuangan</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Pilih bulan untuk melihat pemasukan &amp; pengeluaran pada periode tertentu</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs w-full sm:w-auto justify-between sm:justify-start">
+                <div class="flex items-center gap-1">
+                    <button id="btnPrevMonth" type="button" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya"
+                        class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+                        </svg>
+                    </button>
+                    <input type="month" id="dashboardMonth" aria-label="Pilih bulan ringkasan"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <button id="btnNextMonth" type="button" title="Bulan Berikutnya" aria-label="Bulan Berikutnya"
+                        class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btnThisMonth" type="button" title="Kembali ke Bulan Ini"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 transition-colors cursor-pointer shrink-0">
+                        Bulan Ini
+                    </button>
+                    <button id="btnAllMonths" type="button" title="Tampilkan Semua Bulan"
+                        class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0">
+                        Semua
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- 1. Dashboard Ringkasan -->
         <section aria-label="Ringkasan Keuangan" class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <!-- Kartu Total Saldo -->
@@ -465,7 +501,7 @@
     </div>
 
     <!-- Modal Konfirmasi Kustom (Pengganti confirm() bawaan browser) -->
-    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div id="confirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl transform transition-all">
             <div class="flex items-start gap-3">
                 <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -544,6 +580,12 @@
             // 2. REFERENSI ELEMEN DOM
             // ==========================================
             const el = {
+                dashboardMonth: document.getElementById('dashboardMonth'),
+                btnPrevMonth: document.getElementById('btnPrevMonth'),
+                btnNextMonth: document.getElementById('btnNextMonth'),
+                btnThisMonth: document.getElementById('btnThisMonth'),
+                btnAllMonths: document.getElementById('btnAllMonths'),
+
                 summaryBalance: document.getElementById('summaryBalance'),
                 summaryIncome: document.getElementById('summaryIncome'),
                 summaryExpense: document.getElementById('summaryExpense'),
@@ -632,6 +674,13 @@
                 return getTodayISO().slice(0, 7);
             }
 
+            function shiftMonthISO(ymStr, delta) {
+                const base = ymStr || getCurrentMonthISO();
+                const parts = base.split('-');
+                const d = new Date(Number(parts[0]), Number(parts[1]) - 1 + delta, 1);
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            }
+
             function formatDateID(dateStr) {
                 if (!dateStr) return '-';
                 const parts = String(dateStr).split('-');
@@ -688,12 +737,24 @@
             // ==========================================
             // 4. PENYIMPANAN LOCALSTORAGE
             // ==========================================
+            function normalizeTransactions(list) {
+                if (!Array.isArray(list)) return [];
+                return list.map(tx => ({
+                    id: String(tx && tx.id ? tx.id : generateId()),
+                    date: String(tx && tx.date ? tx.date : getTodayISO()).slice(0, 10),
+                    type: tx && tx.type === 'income' ? 'income' : 'expense',
+                    category: String(tx && tx.category ? tx.category : 'Lainnya'),
+                    amount: Number(tx && tx.amount) || 0,
+                    note: String(tx && tx.note ? tx.note : (tx && tx.category ? tx.category : ''))
+                }));
+            }
+
             function loadTransactions() {
                 try {
                     const raw = localStorage.getItem(STORAGE_KEY);
                     if (!raw) return [];
                     const parsed = JSON.parse(raw);
-                    return Array.isArray(parsed) ? parsed : [];
+                    return normalizeTransactions(parsed);
                 } catch (e) {
                     console.error('Gagal membaca transaksi dari LocalStorage:', e);
                     return [];
@@ -765,7 +826,7 @@
 
                     if (result.status === 'success') {
                         if (Array.isArray(result.transactions)) {
-                            transactions = result.transactions;
+                            transactions = normalizeTransactions(result.transactions);
                             saveTransactions();
                         }
                         if (result.sedekahState) {
@@ -806,10 +867,11 @@
                 if (e.target === el.confirmModal) closeConfirmModal();
             });
             el.modalConfirm.addEventListener('click', () => {
-                if (typeof pendingConfirmAction === 'function') {
-                    pendingConfirmAction();
-                }
+                const action = pendingConfirmAction;
                 closeConfirmModal();
+                if (typeof action === 'function') {
+                    action();
+                }
             });
 
             // ==========================================
@@ -1058,54 +1120,90 @@
             // ==========================================
             // 7. RENDER DASHBOARD & RIWAYAT TRANSAKSI
             // ==========================================
+            function setSelectedMonth(ymStr) {
+                const normalized = ymStr || '';
+                el.dashboardMonth.value = normalized;
+                el.filterMonth.value = normalized;
+                renderDashboard();
+                renderTransactionList();
+                renderDonutChart();
+            }
+
             function renderDashboard() {
-                const currentMonth = getCurrentMonthISO();
-                const currentMonthText = formatMonthLabel(currentMonth);
+                const selectedMonth = el.dashboardMonth.value;
+                const periodText = selectedMonth ? formatMonthLabel(selectedMonth) : 'Semua Bulan';
                 el.monthLabels.forEach(node => {
-                    node.textContent = currentMonthText;
+                    node.textContent = periodText;
                 });
 
                 let totalBalance = 0;
-                let monthIncome = 0;
-                let monthExpense = 0;
-                let monthIncomeCount = 0;
-                let monthExpenseCount = 0;
+                let periodIncome = 0;
+                let periodExpense = 0;
+                let periodIncomeCount = 0;
+                let periodExpenseCount = 0;
 
                 transactions.forEach(tx => {
+                    const matchPeriod = !selectedMonth || tx.date.startsWith(selectedMonth);
                     if (tx.type === 'income') {
                         totalBalance += tx.amount;
-                        if (tx.date.startsWith(currentMonth)) {
-                            monthIncome += tx.amount;
-                            monthIncomeCount += 1;
+                        if (matchPeriod) {
+                            periodIncome += tx.amount;
+                            periodIncomeCount += 1;
                         }
                     } else {
                         totalBalance -= tx.amount;
-                        if (tx.date.startsWith(currentMonth)) {
-                            monthExpense += tx.amount;
-                            monthExpenseCount += 1;
+                        if (matchPeriod) {
+                            periodExpense += tx.amount;
+                            periodExpenseCount += 1;
                         }
                     }
                 });
 
                 el.summaryBalance.textContent = formatRupiah(totalBalance);
-                el.summaryIncome.textContent = formatRupiah(monthIncome);
-                el.summaryExpense.textContent = formatRupiah(monthExpense);
-                el.summaryIncomeCount.textContent = `${monthIncomeCount} transaksi bulan ini`;
-                el.summaryExpenseCount.textContent = `${monthExpenseCount} transaksi bulan ini`;
+                el.summaryIncome.textContent = formatRupiah(periodIncome);
+                el.summaryExpense.textContent = formatRupiah(periodExpense);
+                el.summaryIncomeCount.textContent = `${periodIncomeCount} transaksi (${periodText})`;
+                el.summaryExpenseCount.textContent = `${periodExpenseCount} transaksi (${periodText})`;
             }
 
+            // Event Listener Filter & Pemilih Bulan Dashboard
+            el.dashboardMonth.addEventListener('change', () => {
+                setSelectedMonth(el.dashboardMonth.value);
+            });
+            el.btnPrevMonth.addEventListener('click', () => {
+                setSelectedMonth(shiftMonthISO(el.dashboardMonth.value, -1));
+            });
+            el.btnNextMonth.addEventListener('click', () => {
+                setSelectedMonth(shiftMonthISO(el.dashboardMonth.value, 1));
+            });
+            el.btnThisMonth.addEventListener('click', () => {
+                setSelectedMonth(getCurrentMonthISO());
+            });
+            el.btnAllMonths.addEventListener('click', () => {
+                setSelectedMonth('');
+            });
+
+            el.filterSearch.addEventListener('input', renderTransactionList);
+            el.filterType.addEventListener('change', renderTransactionList);
+            el.filterMonth.addEventListener('change', () => {
+                setSelectedMonth(el.filterMonth.value);
+            });
+            el.btnClearMonth.addEventListener('click', () => {
+                setSelectedMonth('');
+            });
+
             function getFilteredTransactions() {
-                const keyword = el.filterSearch.value.trim().toLowerCase();
-                const monthFilter = el.filterMonth.value;
-                const typeFilter = el.filterType.value;
+                const search = el.filterSearch.value.trim().toLowerCase();
+                const month = el.filterMonth.value;
+                const type = el.filterType.value;
 
                 return transactions
                     .filter(tx => {
-                        if (monthFilter && !tx.date.startsWith(monthFilter)) return false;
-                        if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
-                        if (keyword) {
-                            const matchNote = (tx.note || '').toLowerCase().includes(keyword);
-                            const matchCat = (tx.category || '').toLowerCase().includes(keyword);
+                        if (type !== 'all' && tx.type !== type) return false;
+                        if (month && !tx.date.startsWith(month)) return false;
+                        if (search) {
+                            const matchNote = String(tx.note || '').toLowerCase().includes(search);
+                            const matchCat = String(tx.category || '').toLowerCase().includes(search);
                             if (!matchNote && !matchCat) return false;
                         }
                         return true;
@@ -1121,47 +1219,50 @@
                     el.transactionList.innerHTML = '';
                     el.emptyListState.classList.remove('hidden');
 
-                    if (transactions.length === 0) {
+                    if (transactions.length > 0) {
+                        el.emptyListSubtitle.textContent = 'Tidak ada transaksi yang cocok dengan filter atau pencarian saat ini.';
+                        el.btnLoadSample.classList.add('hidden');
+                    } else {
                         el.emptyListSubtitle.textContent = 'Mulai catat pemasukan atau pengeluaran Anda melalui form di samping, atau muat data contoh untuk mencoba.';
                         el.btnLoadSample.classList.remove('hidden');
-                    } else {
-                        el.emptyListSubtitle.textContent = 'Tidak ada transaksi yang cocok dengan pencarian atau filter Anda.';
-                        el.btnLoadSample.classList.add('hidden');
                     }
                     return;
                 }
 
                 el.emptyListState.classList.add('hidden');
                 el.transactionList.innerHTML = filtered.map(tx => {
-                    const meta = ALL_CATEGORY_META[tx.category] || { icon: '💳', color: '#64748b' };
+                    const meta = ALL_CATEGORY_META[tx.category] || { icon: '📦', color: '#64748b' };
                     const isIncome = tx.type === 'income';
-                    const amountColor = isIncome
+                    const amountSign = isIncome ? '+' : '-';
+                    const amountClass = isIncome
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-rose-600 dark:text-rose-400';
-                    const sign = isIncome ? '+' : '-';
+                    const badgeClass = isIncome
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 
                     return `
-                        <div class="group flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-slate-100/90 dark:bg-slate-800/50 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800 transition-colors">
+                        <div class="group flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-slate-100/80 dark:bg-slate-800/50 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800/80 transition-colors">
                             <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center text-lg shrink-0 shadow-xs">
+                                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 bg-white dark:bg-slate-900 shadow-xs border border-slate-200/70 dark:border-slate-700/70">
                                     ${meta.icon}
                                 </div>
                                 <div class="min-w-0">
                                     <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">${escapeHTML(tx.note)}</p>
-                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                        <span class="font-medium">${escapeHTML(tx.category)}</span>
-                                        <span>&bull;</span>
-                                        <span>${formatDateID(tx.date)}</span>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-md ${badgeClass}">${escapeHTML(tx.category)}</span>
+                                        <span class="text-xs text-slate-400">&bull;</span>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">${formatDateID(tx.date)}</span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-2.5 shrink-0">
-                                <span class="text-sm sm:text-base font-bold ${amountColor} whitespace-nowrap">
-                                    ${sign} ${formatRupiah(tx.amount)}
+                            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                                <span class="text-sm sm:text-base font-bold ${amountClass} whitespace-nowrap">
+                                    ${amountSign}${formatRupiah(tx.amount)}
                                 </span>
                                 <button type="button" data-delete-id="${escapeHTML(tx.id)}" title="Hapus transaksi" aria-label="Hapus transaksi"
-                                    class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 transition-colors cursor-pointer">
+                                    class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/60 transition-colors cursor-pointer">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                                     </svg>
@@ -1172,38 +1273,25 @@
                 }).join('');
             }
 
-            // Delegasi klik tombol hapus transaksi
             el.transactionList.addEventListener('click', (e) => {
-                const btn = e.target.closest('[data-delete-id]');
-                if (!btn) return;
-                const txId = btn.getAttribute('data-delete-id');
-                const target = transactions.find(t => t.id === txId);
+                const deleteBtn = e.target.closest('[data-delete-id]');
+                if (!deleteBtn) return;
+
+                const txId = String(deleteBtn.getAttribute('data-delete-id') || '').trim();
+                const target = transactions.find(t => String(t.id).trim() === txId);
                 if (!target) return;
 
                 openConfirmModal(
                     'Hapus Transaksi?',
                     `Yakin ingin menghapus "${target.note}" sebesar ${formatRupiah(target.amount)}?`,
                     () => {
-                        transactions = transactions.filter(t => t.id !== txId);
+                        transactions = transactions.filter(t => String(t.id).trim() !== txId);
                         saveTransactions();
                         gasPost({ action: 'delete', id: txId });
                         renderAll();
                         showToast('Transaksi berhasil dihapus.', 'info');
                     }
                 );
-            });
-
-            // Event Listener Filter
-            el.filterSearch.addEventListener('input', renderTransactionList);
-            el.filterType.addEventListener('change', renderTransactionList);
-            el.filterMonth.addEventListener('change', () => {
-                renderTransactionList();
-                renderDonutChart();
-            });
-            el.btnClearMonth.addEventListener('click', () => {
-                el.filterMonth.value = '';
-                renderTransactionList();
-                renderDonutChart();
             });
 
             // ==========================================
@@ -1495,8 +1583,10 @@
             }
 
             function init() {
+                const currentMonth = getCurrentMonthISO();
                 el.inputDate.value = getTodayISO();
-                el.filterMonth.value = getCurrentMonthISO();
+                el.dashboardMonth.value = currentMonth;
+                el.filterMonth.value = currentMonth;
                 populateCategories(getSelectedType());
                 transactions = loadTransactions();
                 sedekahState = loadSedekahState();
@@ -1504,7 +1594,11 @@
                 syncFromSpreadsheet();
             }
 
-            window.addEventListener('DOMContentLoaded', init);
+            if (document.readyState === 'loading') {
+                window.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
         })();
     </script>
 </body>
